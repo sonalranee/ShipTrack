@@ -108,7 +108,7 @@ function UserDashboard() {
 
   return (
     <div className="dashboard-page dashboard-page--user">
-      <div className="dashboard-shell">
+      <div className="dashboard-shell dashboard-shell--fluid">
         <header className="dashboard-topbar">
           <div>
             <div className="brand-mark">ShipTrack</div>

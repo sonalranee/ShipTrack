@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import AdminDashboard from './pages/AdminDashboard'
-import UserDashboard from './pages/UserDashboard'
 import UserShipments from './pages/UserShipments'
 import UploadShipment from './pages/UploadShipment'
 import ProtectedRoute from './routes/ProtectedRoute'
@@ -30,7 +29,7 @@ function App() {
         path="/user"
         element={
           <ProtectedRoute role="USER">
-            <UserDashboard />
+            <Navigate to="/my-shipments" replace />
           </ProtectedRoute>
         }
       />

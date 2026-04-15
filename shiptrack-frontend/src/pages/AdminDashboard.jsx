@@ -71,12 +71,16 @@ function AdminDashboard() {
   const [userSearch, setUserSearch] = useState('')
   const [shipmentError, setShipmentError] = useState('')
   const [shipmentNotice, setShipmentNotice] = useState('')
+  const [createError, setCreateError] = useState('')
+  const [createNotice, setCreateNotice] = useState('')
   const [userError, setUserError] = useState('')
   const [userNotice, setUserNotice] = useState('')
   const [createForm, setCreateForm] = useState(SHIPMENT_FORM_DEFAULTS)
   const [createLoading, setCreateLoading] = useState(false)
   const [selectedShipmentId, setSelectedShipmentId] = useState(null)
   const [selectedUserId, setSelectedUserId] = useState(null)
+  const [isShipmentDetailsOpen, setIsShipmentDetailsOpen] = useState(false)
+  const [isUserProfileOpen, setIsUserProfileOpen] = useState(false)
   const [shipmentDraft, setShipmentDraft] = useState({
     status: 'PENDING',
     assignedCourier: '',
@@ -119,16 +123,38 @@ function AdminDashboard() {
   }, [selectedShipment])
 
   useEffect(() => {
-    if (!selectedShipmentId && shipments.length > 0) {
-      setSelectedShipmentId(shipments[0].id)
+    if (!isShipmentDetailsOpen && !isUserProfileOpen) {
+      return undefined
     }
-  }, [selectedShipmentId, shipments])
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsShipmentDetailsOpen(false)
+        setIsUserProfileOpen(false)
+      }
+    }
+
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isShipmentDetailsOpen, isUserProfileOpen])
 
   useEffect(() => {
-    if (!selectedUserId && users.length > 0) {
-      setSelectedUserId(users[0].id)
+    if (isShipmentDetailsOpen && !selectedShipment && !shipmentsLoading) {
+      setIsShipmentDetailsOpen(false)
     }
-  }, [selectedUserId, users])
+  }, [isShipmentDetailsOpen, selectedShipment, shipmentsLoading])
+
+  useEffect(() => {
+    if (isUserProfileOpen && !selectedUser && !usersLoading) {
+      setIsUserProfileOpen(false)
+    }
+  }, [isUserProfileOpen, selectedUser, usersLoading])
 
   async function loadShipments() {
     setShipmentsLoading(true)
@@ -147,7 +173,7 @@ function AdminDashboard() {
       setSelectedShipmentId((currentId) =>
         nextShipments.some((shipment) => shipment.id === currentId)
           ? currentId
-          : nextShipments[0].id
+          : null
       )
     } catch (requestError) {
       console.error(requestError)
@@ -190,10 +216,16 @@ function AdminDashboard() {
       shipment.status,
       shipment.origin,
       shipment.destination,
+      shipment.pickupAddress,
+      shipment.deliveryAddress,
       shipment.assignedCourier,
       shipment.createdBy,
       shipment.containerNumber,
       shipment.vesselName,
+      shipment.packageType,
+      shipment.packageWeight,
+      shipment.cargoType,
+      shipment.paymentOption,
     ]
       .filter(Boolean)
       .join(' ')
@@ -281,11 +313,29 @@ function AdminDashboard() {
     setShipmentDraft((current) => ({ ...current, [target.name]: target.value }))
   }
 
+  const openShipmentDetails = (shipmentId) => {
+    setSelectedShipmentId(shipmentId)
+    setIsShipmentDetailsOpen(true)
+  }
+
+  const closeShipmentDetails = () => {
+    setIsShipmentDetailsOpen(false)
+  }
+
+  const openUserProfile = (userId) => {
+    setSelectedUserId(userId)
+    setIsUserProfileOpen(true)
+  }
+
+  const closeUserProfile = () => {
+    setIsUserProfileOpen(false)
+  }
+
   const handleCreateShipment = async (event) => {
     event.preventDefault()
     setCreateLoading(true)
-    setShipmentError('')
-    setShipmentNotice('')
+    setCreateError('')
+    setCreateNotice('')
 
     try {
       const response = await createShipment({
@@ -300,15 +350,16 @@ function AdminDashboard() {
       const createdShipment = response.data
       setShipments((current) => [createdShipment, ...current])
       setSelectedShipmentId(createdShipment.id)
+      setIsShipmentDetailsOpen(true)
       setCreateForm(SHIPMENT_FORM_DEFAULTS)
-      setShipmentNotice(
+      setCreateNotice(
         createdShipment.trackingId
           ? `Shipment ${createdShipment.trackingId} created.`
           : 'Shipment created. Tracking ID will be assigned after status progression.'
       )
     } catch (requestError) {
       console.error(requestError)
-      setShipmentError('Shipment could not be created.')
+      setCreateError('Shipment could not be created.')
     } finally {
       setCreateLoading(false)
     }
@@ -331,6 +382,7 @@ function AdminDashboard() {
       const shipment = response.data
 
       setSelectedShipmentId(shipment.id)
+      setIsShipmentDetailsOpen(true)
       setShipmentNotice(`Tracking ID ${normalizedTrackingId} found.`)
     } catch (requestError) {
       console.error(requestError)
@@ -400,6 +452,9 @@ function AdminDashboard() {
       await deleteShipment(shipment.id)
       setShipments((current) => current.filter((item) => item.id !== shipment.id))
       setSelectedShipmentId((current) => (current === shipment.id ? null : current))
+      if (selectedShipmentId === shipment.id) {
+        setIsShipmentDetailsOpen(false)
+      }
       setShipmentNotice('Shipment deleted.')
     } catch (requestError) {
       console.error(requestError)
@@ -423,6 +478,7 @@ function AdminDashboard() {
           currentUser.id === updatedUser.id ? updatedUser : currentUser
         )
       )
+      setSelectedUserId(updatedUser.id)
       setUserNotice(
         `${updatedUser.username} is now ${updatedUser.blocked ? 'blocked' : 'active'}.`
       )
@@ -445,7 +501,7 @@ function AdminDashboard() {
 
   return (
     <div className="dashboard-page dashboard-page--admin">
-      <div className="dashboard-shell admin-shell">
+      <div className="dashboard-shell dashboard-shell--fluid">
         <header className="dashboard-topbar">
           <div>
             <div className="brand-mark">ShipTrack</div>
@@ -462,6 +518,13 @@ function AdminDashboard() {
             </button>
             <button
               type="button"
+              className={`button ${activeTab === 'create' ? 'button--primary' : 'button--ghost'}`}
+              onClick={() => setActiveTab('create')}
+            >
+              Create Shipment
+            </button>
+            <button
+              type="button"
               className={`button ${activeTab === 'users' ? 'button--primary' : 'button--ghost'}`}
               onClick={() => setActiveTab('users')}
             >
@@ -474,7 +537,7 @@ function AdminDashboard() {
         </header>
 
         <div className="stats-grid">
-          {(activeTab === 'shipments' ? shipmentStats : userStats).map((item) => (
+          {(activeTab === 'users' ? userStats : shipmentStats).map((item) => (
             <article key={item.label} className="stat-card">
               <span>{item.label}</span>
               <strong>{item.value}</strong>
@@ -484,35 +547,35 @@ function AdminDashboard() {
 
         {activeTab === 'shipments' ? (
           <section className="admin-section">
-            <div className="admin-grid admin-grid--wide">
-              <article className="toolbar-card admin-card">
+            <div className="admin-grid admin-grid--full">
+              <article className="toolbar-card admin-card admin-table-card">
                 <div className="toolbar-heading">
                   <div>
-                    <h2>Shipment operations</h2>
-                    <p>Search the ledger, filter the table, and jump directly to a tracking ID.</p>
+                    <h2>All shipments</h2>
+                    <p>{filteredShipments.length} records match the current filters.</p>
                   </div>
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    onClick={() => void loadShipments()}
+                  >
+                    Refresh
+                  </button>
                 </div>
 
-                {shipmentError && (
-                  <div className="feedback-banner feedback-banner--error">{shipmentError}</div>
-                )}
-                {shipmentNotice && (
-                  <div className="feedback-banner feedback-banner--success">{shipmentNotice}</div>
-                )}
-
-                <div className="admin-search-grid">
-                  <label className="form-field">
-                    <span className="field-label">Search shipments</span>
+                <div className="admin-table-toolbar">
+                  <label className="form-field admin-search-field">
+                    <span className="field-label">Search all shipments</span>
                     <input
                       className="control-input"
                       value={shipmentSearch}
                       onChange={(event) => setShipmentSearch(event.target.value)}
-                      placeholder="Search sender, receiver, courier, route, or tracking ID"
+                      placeholder="Tracking ID, sender, receiver, route, courier, container"
                     />
                   </label>
 
-                  <label className="form-field">
-                    <span className="field-label">Status filter</span>
+                  <label className="form-field admin-search-field">
+                    <span className="field-label">Status</span>
                     <select
                       className="control-input"
                       value={statusFilter}
@@ -527,8 +590,8 @@ function AdminDashboard() {
                     </select>
                   </label>
 
-                  <label className="form-field">
-                    <span className="field-label">Track exact ID</span>
+                  <label className="form-field admin-search-field">
+                    <span className="field-label">Open exact tracking ID</span>
                     <div className="inline-action">
                       <input
                         className="control-input"
@@ -546,214 +609,6 @@ function AdminDashboard() {
                       </button>
                     </div>
                   </label>
-                </div>
-              </article>
-
-              <article className="toolbar-card admin-card">
-                <div className="toolbar-heading">
-                  <div>
-                    <h2>Create shipment</h2>
-                    <p>Manual admin entry for sender, receiver, route, and delivery operations.</p>
-                  </div>
-                </div>
-
-                <form className="admin-form" onSubmit={handleCreateShipment}>
-                  <div className="admin-form-grid">
-                    <label className="form-field">
-                      <span className="field-label">Linked user</span>
-                      <input
-                        list="shiptrack-usernames"
-                        name="createdBy"
-                        className="control-input"
-                        value={createForm.createdBy}
-                        onChange={handleCreateChange}
-                        placeholder="Username linked to this shipment"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Assigned courier</span>
-                      <input
-                        name="assignedCourier"
-                        className="control-input"
-                        value={createForm.assignedCourier}
-                        onChange={handleCreateChange}
-                        placeholder="Courier or driver name"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Sender details</span>
-                      <input
-                        name="senderDetails"
-                        className="control-input"
-                        value={createForm.senderDetails}
-                        onChange={handleCreateChange}
-                        required
-                        placeholder="Name, phone, and sender reference"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Receiver details</span>
-                      <input
-                        name="receiverDetails"
-                        className="control-input"
-                        value={createForm.receiverDetails}
-                        onChange={handleCreateChange}
-                        required
-                        placeholder="Name, phone, and delivery contact"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Package type</span>
-                      <input
-                        name="packageType"
-                        className="control-input"
-                        value={createForm.packageType}
-                        onChange={handleCreateChange}
-                        required
-                        placeholder="Parcel, pallet, crate, documents"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Package weight</span>
-                      <input
-                        name="packageWeight"
-                        className="control-input"
-                        value={createForm.packageWeight}
-                        onChange={handleCreateChange}
-                        placeholder="e.g. 14 kg"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Cargo type</span>
-                      <input
-                        name="cargoType"
-                        className="control-input"
-                        value={createForm.cargoType}
-                        onChange={handleCreateChange}
-                        placeholder="General goods, refrigerated, fragile"
-                      />
-                    </label>
-
-                      <label className="form-field">
-                        <span className="field-label">Payment option</span>
-                        <select
-                          name="paymentOption"
-                        className="control-input"
-                        value={createForm.paymentOption}
-                        onChange={handleCreateChange}
-                      >
-                        <option value="COD">Cash on Delivery</option>
-                        <option value="PREPAID">Prepaid</option>
-                        <option value="ACCOUNT">Business Account</option>
-                      </select>
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Container number</span>
-                      <input
-                        name="containerNumber"
-                        className="control-input"
-                        value={createForm.containerNumber}
-                        onChange={handleCreateChange}
-                        placeholder="Container or manifest number"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Vessel name</span>
-                      <input
-                        name="vesselName"
-                        className="control-input"
-                        value={createForm.vesselName}
-                        onChange={handleCreateChange}
-                        placeholder="Optional vessel or vehicle reference"
-                      />
-                    </label>
-
-                    <label className="form-field">
-                      <span className="field-label">Estimated delivery</span>
-                      <input
-                        type="datetime-local"
-                        name="estimatedDeliveryAt"
-                        className="control-input"
-                        value={createForm.estimatedDeliveryAt}
-                        onChange={handleCreateChange}
-                      />
-                    </label>
-
-                    <label className="form-field form-field--full">
-                      <span className="field-label">Pickup address</span>
-                      <textarea
-                        name="pickupAddress"
-                        className="control-input control-textarea"
-                        value={createForm.pickupAddress}
-                        onChange={handleCreateChange}
-                        required
-                        rows="3"
-                        placeholder="Street, building, and pickup instructions"
-                      />
-                    </label>
-
-                    <label className="form-field form-field--full">
-                      <span className="field-label">Delivery address</span>
-                      <textarea
-                        name="deliveryAddress"
-                        className="control-input control-textarea"
-                        value={createForm.deliveryAddress}
-                        onChange={handleCreateChange}
-                        required
-                        rows="3"
-                        placeholder="Street, building, and delivery instructions"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="panel-actions">
-                    <button
-                      type="button"
-                      className="button button--ghost"
-                      onClick={() => setCreateForm(SHIPMENT_FORM_DEFAULTS)}
-                    >
-                      Reset
-                    </button>
-                    <button
-                      type="submit"
-                      className="button button--primary"
-                      disabled={createLoading}
-                    >
-                      {createLoading ? 'Creating...' : 'Create Shipment'}
-                    </button>
-                  </div>
-                </form>
-
-                <datalist id="shiptrack-usernames">
-                  {userOptions.map((user) => (
-                    <option key={user.id} value={user.username} />
-                  ))}
-                </datalist>
-              </article>
-            </div>
-
-            <div className="admin-grid">
-              <article className="toolbar-card admin-card admin-table-card">
-                <div className="toolbar-heading">
-                  <div>
-                    <h2>All shipments</h2>
-                    <p>{filteredShipments.length} records match the current filters.</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    onClick={() => void loadShipments()}
-                  >
-                    Refresh
-                  </button>
                 </div>
 
                 <div className="admin-table-wrap">
@@ -794,7 +649,7 @@ function AdminDashboard() {
                               <button
                                 type="button"
                                 className="table-link"
-                                onClick={() => setSelectedShipmentId(shipment.id)}
+                                onClick={() => openShipmentDetails(shipment.id)}
                               >
                                 {shipment.trackingId || 'Pending assignment'}
                               </button>
@@ -824,7 +679,7 @@ function AdminDashboard() {
                                 <button
                                   type="button"
                                   className="button button--ghost button--sm"
-                                  onClick={() => setSelectedShipmentId(shipment.id)}
+                                  onClick={() => openShipmentDetails(shipment.id)}
                                 >
                                   View
                                 </button>
@@ -845,147 +700,210 @@ function AdminDashboard() {
                   </table>
                 </div>
               </article>
+            </div>
+          </section>
+        ) : activeTab === 'create' ? (
+          <section className="admin-section">
+            {createError && (
+              <div className="feedback-banner feedback-banner--error">{createError}</div>
+            )}
+            {createNotice && (
+              <div className="feedback-banner feedback-banner--success">{createNotice}</div>
+            )}
 
-              <article className="toolbar-card admin-card admin-side-card">
-                <div className="toolbar-heading">
-                  <div>
-                    <h2>Shipment details</h2>
-                    <p>Inspect metadata, edit operations fields, and review available timestamps.</p>
-                  </div>
+            <article className="toolbar-card admin-card">
+              <div className="toolbar-heading">
+                <div>
+                  <h2>Create shipment</h2>
+                  <p>Manual admin entry for sender, receiver, route, and delivery operations.</p>
+                </div>
+              </div>
+
+              <form className="admin-form" onSubmit={handleCreateShipment}>
+                <div className="admin-form-grid">
+                  <label className="form-field">
+                    <span className="field-label">Linked user</span>
+                    <input
+                      list="shiptrack-usernames"
+                      name="createdBy"
+                      className="control-input"
+                      value={createForm.createdBy}
+                      onChange={handleCreateChange}
+                      placeholder="Username linked to this shipment"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Assigned courier</span>
+                    <input
+                      name="assignedCourier"
+                      className="control-input"
+                      value={createForm.assignedCourier}
+                      onChange={handleCreateChange}
+                      placeholder="Courier or driver name"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Sender details</span>
+                    <input
+                      name="senderDetails"
+                      className="control-input"
+                      value={createForm.senderDetails}
+                      onChange={handleCreateChange}
+                      required
+                      placeholder="Name, phone, and sender reference"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Receiver details</span>
+                    <input
+                      name="receiverDetails"
+                      className="control-input"
+                      value={createForm.receiverDetails}
+                      onChange={handleCreateChange}
+                      required
+                      placeholder="Name, phone, and delivery contact"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Package type</span>
+                    <input
+                      name="packageType"
+                      className="control-input"
+                      value={createForm.packageType}
+                      onChange={handleCreateChange}
+                      required
+                      placeholder="Parcel, pallet, crate, documents"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Package weight</span>
+                    <input
+                      name="packageWeight"
+                      className="control-input"
+                      value={createForm.packageWeight}
+                      onChange={handleCreateChange}
+                      placeholder="e.g. 14 kg"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Cargo type</span>
+                    <input
+                      name="cargoType"
+                      className="control-input"
+                      value={createForm.cargoType}
+                      onChange={handleCreateChange}
+                      placeholder="General goods, refrigerated, fragile"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Payment option</span>
+                    <select
+                      name="paymentOption"
+                      className="control-input"
+                      value={createForm.paymentOption}
+                      onChange={handleCreateChange}
+                    >
+                      <option value="COD">Cash on Delivery</option>
+                      <option value="PREPAID">Prepaid</option>
+                      <option value="ACCOUNT">Business Account</option>
+                    </select>
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Container number</span>
+                    <input
+                      name="containerNumber"
+                      className="control-input"
+                      value={createForm.containerNumber}
+                      onChange={handleCreateChange}
+                      placeholder="Container or manifest number"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Vessel name</span>
+                    <input
+                      name="vesselName"
+                      className="control-input"
+                      value={createForm.vesselName}
+                      onChange={handleCreateChange}
+                      placeholder="Optional vessel or vehicle reference"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span className="field-label">Estimated delivery</span>
+                    <input
+                      type="datetime-local"
+                      name="estimatedDeliveryAt"
+                      className="control-input"
+                      value={createForm.estimatedDeliveryAt}
+                      onChange={handleCreateChange}
+                    />
+                  </label>
+
+                  <label className="form-field form-field--full">
+                    <span className="field-label">Pickup address</span>
+                    <textarea
+                      name="pickupAddress"
+                      className="control-input control-textarea"
+                      value={createForm.pickupAddress}
+                      onChange={handleCreateChange}
+                      required
+                      rows="3"
+                      placeholder="Street, building, and pickup instructions"
+                    />
+                  </label>
+
+                  <label className="form-field form-field--full">
+                    <span className="field-label">Delivery address</span>
+                    <textarea
+                      name="deliveryAddress"
+                      className="control-input control-textarea"
+                      value={createForm.deliveryAddress}
+                      onChange={handleCreateChange}
+                      required
+                      rows="3"
+                      placeholder="Street, building, and delivery instructions"
+                    />
+                  </label>
                 </div>
 
-                {selectedShipment ? (
-                  <div className="detail-stack">
-                    <div className="detail-header">
-                      <div>
-                        <div className="detail-eyebrow">Selected shipment</div>
-                        <h3>{selectedShipment.trackingId || 'Tracking pending'}</h3>
-                      </div>
-                      <span className={`status-pill status-pill--${selectedShipment.status?.toLowerCase() || 'pending'}`}>
-                        {formatStatus(selectedShipment.status || 'PENDING')}
-                      </span>
-                    </div>
+                <div className="panel-actions">
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    onClick={() => setCreateForm(SHIPMENT_FORM_DEFAULTS)}
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="submit"
+                    className="button button--primary"
+                    disabled={createLoading}
+                  >
+                    {createLoading ? 'Creating...' : 'Create Shipment'}
+                  </button>
+                </div>
+              </form>
 
-                    <div className="detail-grid">
-                      {SHIPMENT_DETAIL_FIELDS.map((field) => (
-                        <div key={field.key} className="detail-item">
-                          <span>{field.label}</span>
-                          <strong>{selectedShipment[field.key] || 'Not provided'}</strong>
-                        </div>
-                      ))}
-                      <div className="detail-item">
-                        <span>Pickup address</span>
-                        <strong>{selectedShipment.pickupAddress || selectedShipment.origin || 'Not provided'}</strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Drop address</span>
-                        <strong>{selectedShipment.deliveryAddress || selectedShipment.destination || 'Not provided'}</strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Current location</span>
-                        <strong>{getCurrentLocation(selectedShipment)}</strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Estimated delivery</span>
-                        <strong>{formatDateTime(selectedShipment.estimatedDeliveryAt)}</strong>
-                      </div>
-                    </div>
-
-                    <div className="admin-form-grid">
-                      <label className="form-field">
-                        <span className="field-label">Status</span>
-                        <select
-                          name="status"
-                          className="control-input"
-                          value={shipmentDraft.status}
-                          onChange={handleShipmentDraftChange}
-                        >
-                          {STATUS_OPTIONS.map((status) => (
-                            <option key={status} value={status}>
-                              {formatStatus(status)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label className="form-field">
-                        <span className="field-label">Assigned courier</span>
-                        <input
-                          name="assignedCourier"
-                          className="control-input"
-                          value={shipmentDraft.assignedCourier}
-                          onChange={handleShipmentDraftChange}
-                          placeholder="Courier or driver"
-                        />
-                      </label>
-
-                      <label className="form-field">
-                        <span className="field-label">Container number</span>
-                        <input
-                          name="containerNumber"
-                          className="control-input"
-                          value={shipmentDraft.containerNumber}
-                          onChange={handleShipmentDraftChange}
-                          placeholder="Container reference"
-                        />
-                      </label>
-
-                      <label className="form-field">
-                        <span className="field-label">Vessel name</span>
-                        <input
-                          name="vesselName"
-                          className="control-input"
-                          value={shipmentDraft.vesselName}
-                          onChange={handleShipmentDraftChange}
-                          placeholder="Vessel or vehicle"
-                        />
-                      </label>
-
-                      <label className="form-field">
-                        <span className="field-label">Estimated delivery</span>
-                        <input
-                          type="datetime-local"
-                          name="estimatedDeliveryAt"
-                          className="control-input"
-                          value={shipmentDraft.estimatedDeliveryAt}
-                          onChange={handleShipmentDraftChange}
-                        />
-                      </label>
-                    </div>
-
-                    <div className="detail-timeline">
-                      <div className="detail-timeline__item">
-                        <span>Created</span>
-                        <strong>{formatDateTime(selectedShipment.createdAt)}</strong>
-                      </div>
-                      <div className="detail-timeline__item">
-                        <span>Last updated</span>
-                        <strong>{formatDateTime(selectedShipment.updatedAt)}</strong>
-                      </div>
-                    </div>
-
-                    <div className="panel-actions">
-                      <button
-                        type="button"
-                        className="button button--primary"
-                        onClick={() => void handleSaveShipmentDetails()}
-                        disabled={actionShipmentId === selectedShipment.id}
-                      >
-                        {actionShipmentId === selectedShipment.id ? 'Saving...' : 'Save Changes'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-panel">
-                    Select a shipment from the table to inspect and edit it.
-                  </div>
-                )}
-              </article>
-            </div>
+              <datalist id="shiptrack-usernames">
+                {userOptions.map((user) => (
+                  <option key={user.id} value={user.username} />
+                ))}
+              </datalist>
+            </article>
           </section>
         ) : (
           <section className="admin-section">
-            <div className="admin-grid">
+            <div className="admin-grid admin-grid--full">
               <article className="toolbar-card admin-card admin-table-card">
                 <div className="toolbar-heading">
                   <div>
@@ -1060,7 +978,7 @@ function AdminDashboard() {
                                 <button
                                   type="button"
                                   className="table-link"
-                                  onClick={() => setSelectedUserId(user.id)}
+                                  onClick={() => openUserProfile(user.id)}
                                 >
                                   {user.username}
                                 </button>
@@ -1073,7 +991,7 @@ function AdminDashboard() {
                                   <button
                                     type="button"
                                     className="button button--ghost button--sm"
-                                    onClick={() => setSelectedUserId(user.id)}
+                                    onClick={() => openUserProfile(user.id)}
                                   >
                                     View
                                   </button>
@@ -1095,108 +1013,290 @@ function AdminDashboard() {
                   </table>
                 </div>
               </article>
-
-              <article className="toolbar-card admin-card admin-side-card">
-                <div className="toolbar-heading">
-                  <div>
-                    <h2>User profile</h2>
-                    <p>Profile details and every shipment linked to the selected user.</p>
-                  </div>
-                </div>
-
-                {selectedUser ? (
-                  <div className="detail-stack">
-                    <div className="detail-header">
-                      <div>
-                        <div className="detail-eyebrow">Selected user</div>
-                        <h3>{selectedUser.username}</h3>
-                      </div>
-                      <span
-                        className={`status-pill ${
-                          selectedUser.blocked
-                            ? 'status-pill--cancelled'
-                            : 'status-pill--delivered'
-                        }`}
-                      >
-                        {selectedUser.blocked ? 'Blocked' : 'Active'}
-                      </span>
-                    </div>
-
-                    <div className="detail-grid">
-                      <div className="detail-item">
-                        <span>Role</span>
-                        <strong>
-                          {USER_ROLE_LABELS[normalizeRole(selectedUser.role)] || selectedUser.role}
-                        </strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Linked shipments</span>
-                        <strong>{selectedUserShipments.length}</strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Account state</span>
-                        <strong>{selectedUser.blocked ? 'Blocked' : 'Active'}</strong>
-                      </div>
-                      <div className="detail-item">
-                        <span>Dashboard access</span>
-                        <strong>
-                          {normalizeRole(selectedUser.role) === 'ADMIN'
-                            ? 'Operations console'
-                            : 'Customer shipment dashboard'}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div className="panel-actions">
-                      <button
-                        type="button"
-                        className="button button--primary"
-                        onClick={() => void handleToggleUserBlock(selectedUser)}
-                        disabled={actionUserId === selectedUser.id}
-                      >
-                        {actionUserId === selectedUser.id
-                          ? 'Saving...'
-                          : selectedUser.blocked
-                            ? 'Unblock User'
-                            : 'Block User'}
-                      </button>
-                    </div>
-
-                    <div className="linked-shipments">
-                      <div className="detail-eyebrow">Linked shipments</div>
-                      {selectedUserShipments.length === 0 ? (
-                        <div className="empty-panel">
-                          No shipments currently linked to this user.
-                        </div>
-                      ) : (
-                        selectedUserShipments.map((shipment) => (
-                          <button
-                            type="button"
-                            key={shipment.id}
-                            className="linked-shipment-card"
-                            onClick={() => {
-                              setSelectedShipmentId(shipment.id)
-                              setActiveTab('shipments')
-                            }}
-                          >
-                            <div>
-                              <strong>{shipment.trackingId || 'Tracking pending'}</strong>
-                              <span>{formatRoute(shipment)}</span>
-                            </div>
-                            <span>{formatStatus(shipment.status || 'PENDING')}</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-panel">Select a user to view the profile details.</div>
-                )}
-              </article>
             </div>
           </section>
         )}
       </div>
+
+      <ShipmentDetailsModal
+        isOpen={isShipmentDetailsOpen}
+        shipment={selectedShipment}
+        shipmentDraft={shipmentDraft}
+        onClose={closeShipmentDetails}
+        onChange={handleShipmentDraftChange}
+        onSave={() => void handleSaveShipmentDetails()}
+        isSaving={actionShipmentId === selectedShipment?.id}
+      />
+      <UserProfileModal
+        isOpen={isUserProfileOpen}
+        user={selectedUser}
+        linkedShipments={selectedUserShipments}
+        onClose={closeUserProfile}
+        onToggleBlock={() => selectedUser && void handleToggleUserBlock(selectedUser)}
+        onOpenShipment={(shipmentId) => {
+          closeUserProfile()
+          setActiveTab('shipments')
+          openShipmentDetails(shipmentId)
+        }}
+        isSaving={actionUserId === selectedUser?.id}
+      />
+    </div>
+  )
+}
+
+function ShipmentDetailsModal({
+  isOpen,
+  shipment,
+  shipmentDraft,
+  onClose,
+  onChange,
+  onSave,
+  isSaving,
+}) {
+  if (!isOpen || !shipment) {
+    return null
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <article
+        className="toolbar-card admin-card modal-card"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="toolbar-heading">
+            <div>
+              <h2>Shipment details</h2>
+              <p>Inspect metadata, edit operations fields, and review shipment timestamps.</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="Close shipment details"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="detail-stack">
+          <div className="detail-header">
+            <div>
+              <div className="detail-eyebrow">Selected shipment</div>
+              <h3>{shipment.trackingId || 'Tracking pending'}</h3>
+            </div>
+            <span className={`status-pill status-pill--${shipment.status?.toLowerCase() || 'pending'}`}>
+              {formatStatus(shipment.status || 'PENDING')}
+            </span>
+          </div>
+
+          <div className="detail-grid">
+            {SHIPMENT_DETAIL_FIELDS.map((field) => (
+              <div key={field.key} className="detail-item">
+                <span>{field.label}</span>
+                <strong>{shipment[field.key] || 'Not provided'}</strong>
+              </div>
+            ))}
+            <div className="detail-item">
+              <span>Pickup address</span>
+              <strong>{shipment.pickupAddress || shipment.origin || 'Not provided'}</strong>
+            </div>
+            <div className="detail-item">
+              <span>Drop address</span>
+              <strong>{shipment.deliveryAddress || shipment.destination || 'Not provided'}</strong>
+            </div>
+            <div className="detail-item">
+              <span>Current location</span>
+              <strong>{getCurrentLocation(shipment)}</strong>
+            </div>
+            <div className="detail-item">
+              <span>Estimated delivery</span>
+              <strong>{formatDateTime(shipment.estimatedDeliveryAt)}</strong>
+            </div>
+          </div>
+
+          <div className="admin-form-grid">
+            <label className="form-field">
+              <span className="field-label">Status</span>
+              <select
+                name="status"
+                className="control-input"
+                value={shipmentDraft.status}
+                onChange={onChange}
+              >
+                {STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {formatStatus(status)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="form-field">
+              <span className="field-label">Assigned courier</span>
+              <input
+                name="assignedCourier"
+                className="control-input"
+                value={shipmentDraft.assignedCourier}
+                onChange={onChange}
+                placeholder="Courier or driver"
+              />
+            </label>
+
+            <label className="form-field">
+              <span className="field-label">Container number</span>
+              <input
+                name="containerNumber"
+                className="control-input"
+                value={shipmentDraft.containerNumber}
+                onChange={onChange}
+                placeholder="Container reference"
+              />
+            </label>
+
+            <label className="form-field">
+              <span className="field-label">Vessel name</span>
+              <input
+                name="vesselName"
+                className="control-input"
+                value={shipmentDraft.vesselName}
+                onChange={onChange}
+                placeholder="Vessel or vehicle"
+              />
+            </label>
+
+            <label className="form-field">
+              <span className="field-label">Estimated delivery</span>
+              <input
+                type="datetime-local"
+                name="estimatedDeliveryAt"
+                className="control-input"
+                value={shipmentDraft.estimatedDeliveryAt}
+                onChange={onChange}
+              />
+            </label>
+          </div>
+
+          <div className="detail-timeline">
+            <div className="detail-timeline__item">
+              <span>Created</span>
+              <strong>{formatDateTime(shipment.createdAt)}</strong>
+            </div>
+            <div className="detail-timeline__item">
+              <span>Last updated</span>
+              <strong>{formatDateTime(shipment.updatedAt)}</strong>
+            </div>
+          </div>
+
+          <div className="panel-actions">
+            <button type="button" className="button button--ghost" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" className="button button--primary" onClick={onSave} disabled={isSaving}>
+              {isSaving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </div>
+      </article>
+    </div>
+  )
+}
+
+function UserProfileModal({
+  isOpen,
+  user,
+  linkedShipments,
+  onClose,
+  onToggleBlock,
+  onOpenShipment,
+  isSaving,
+}) {
+  if (!isOpen || !user) {
+    return null
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <article
+        className="toolbar-card admin-card modal-card"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="toolbar-heading">
+            <div>
+              <h2>User profile</h2>
+              <p>Profile details and shipments linked to the selected user.</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="Close user profile"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="detail-stack">
+          <div className="detail-header">
+            <div>
+              <div className="detail-eyebrow">Selected user</div>
+              <h3>{user.username}</h3>
+            </div>
+          </div>
+
+          <div className="detail-grid">
+            <div className="detail-item">
+              <span>Role</span>
+              <strong>{USER_ROLE_LABELS[normalizeRole(user.role)] || user.role}</strong>
+            </div>
+            <div className="detail-item">
+              <span>Linked shipments</span>
+              <strong>{linkedShipments.length}</strong>
+            </div>
+          </div>
+
+          <div className="panel-actions">
+            <button type="button" className="button button--ghost" onClick={onClose}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={onToggleBlock}
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : user.blocked ? 'Unblock User' : 'Block User'}
+            </button>
+          </div>
+
+          <div className="linked-shipments">
+            <div className="detail-eyebrow">Linked shipments</div>
+            {linkedShipments.length === 0 ? (
+              <div className="empty-panel">No shipments currently linked to this user.</div>
+            ) : (
+              linkedShipments.map((shipment) => (
+                <button
+                  type="button"
+                  key={shipment.id}
+                  className="linked-shipment-card"
+                  onClick={() => onOpenShipment(shipment.id)}
+                >
+                  <div>
+                    <strong>{shipment.trackingId || 'Tracking pending'}</strong>
+                    <span>{formatRoute(shipment)}</span>
+                  </div>
+                  <span>{formatStatus(shipment.status || 'PENDING')}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      </article>
     </div>
   )
 }

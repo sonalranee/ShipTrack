@@ -336,7 +336,7 @@ function ShipmentDashboard({ role }) {
 
   return (
     <div className={`dashboard-page dashboard-page--${activeRole.toLowerCase()}`}>
-      <div className="dashboard-shell">
+      <div className="dashboard-shell dashboard-shell--fluid">
         <header className="dashboard-topbar">
           <div>
             <div className="brand-mark">ShipTrack</div>
@@ -344,16 +344,6 @@ function ShipmentDashboard({ role }) {
           </div>
 
           <div className="topbar-actions">
-            {!isAdmin && (
-              <button
-                type="button"
-                className={`button ${isUserShipmentsPage ? 'button--ghost' : 'button--primary'}`}
-                onClick={() => navigate('/user')}
-              >
-                Dashboard
-              </button>
-            )}
-
             <button
               type="button"
               className={`button ${
@@ -585,7 +575,7 @@ function ShipmentDashboard({ role }) {
                   <p>
                     {isAdmin
                       ? 'Update status, track shipment progress, or delete the record if it is invalid.'
-                      : STATUS_LABELS[shipment.status] || 'Track shipment progress from here.'}
+                      : STATUS_LABELS[shipment.status] || 'Review the latest shipment status here.'}
                   </p>
 
                   {isAdmin ? (
@@ -637,16 +627,6 @@ function ShipmentDashboard({ role }) {
                         {shipment.trackingId
                           ? `Tracking ID ${shipment.trackingId}`
                           : 'Tracking ID will be assigned after approval'}
-                      </div>
-
-                      <div className="panel-actions">
-                        <button
-                          type="button"
-                          className="button button--ghost"
-                          onClick={() => handleTrackFromList(shipment)}
-                        >
-                          {shipment.trackingId ? 'Track' : 'View Details'}
-                        </button>
                       </div>
                     </>
                   )}

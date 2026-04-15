@@ -100,13 +100,6 @@ function UploadShipment() {
               <>
                 <button
                   type="button"
-                  className="button button--ghost"
-                  onClick={() => navigate('/user')}
-                >
-                  Dashboard
-                </button>
-                <button
-                  type="button"
                   className="button button--primary"
                   onClick={() => navigate('/request')}
                 >

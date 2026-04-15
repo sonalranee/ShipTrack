@@ -36,7 +36,7 @@ export const getDashboardPath = (role) => {
   }
 
   if (normalizedRole === 'USER') {
-    return '/user'
+    return '/my-shipments'
   }
 
   return '/login'
