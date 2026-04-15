@@ -6,11 +6,10 @@ A shipment tracking web application built with React and Java Spring Boot.
 
 ## Tech Stack
 
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![Java](https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)
-![CSS](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-![Maven](https://img.shields.io/badge/Maven-C71A36?style=for-the-badge&logo=apache-maven&logoColor=white)
+- React
+- Java / Spring Boot
+- CSS
+- Maven
 
 ---
 
@@ -56,4 +55,4 @@ npm install
 npm run dev
 ```
 
-> Frontend: `http://localhost:3000` &nbsp;|&nbsp; Backend: `http://localhost:8080`
+> Frontend: `http://localhost:3000` | Backend: `http://localhost:8080`
